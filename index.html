@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Krea 2 — Model Scaling Visualizer</title>
+<style>
+:root {
+  --bg: #0a0a0f;
+  --surface: #12121a;
+  --border: #1e1e2e;
+  --text: #c8c8d4;
+  --text-dim: #6a6a7a;
+  --accent: #5b8af0;
+  --accent2: #a06bf0;
+  --accent3: #f05b6b;
+  --accent4: #5bf0a0;
+  --glow: rgba(91,138,240,0.15);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+header {
+  padding: 20px 32px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+header h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+header .subtitle {
+  font-size: 12px;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 32px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  padding: 12px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.tab:hover { color: var(--text); }
+.tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 32px;
+}
+.mode-panel {
+  width: 100%;
+  max-width: 1280px;
+  display: none;
+}
+.mode-panel.active { display: block; }
+canvas#mainCanvas {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.controls {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+}
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.control-group label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+.control-group input[type="range"] {
+  width: 180px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.control-group .value-display {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+select, input[type="text"] {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+}
+select:focus, input[type="text"]:focus {
+  border-color: var(--accent);
+}
+input[type="text"] { width: 280px; }
+.footer-note {
+  text-align: center;
+  padding: 16px 32px;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div>
+      <h1>Krea 2 — Model Scaling Visualizer</h1>
+      <div class="subtitle">SOTA open-weights 12B image model · HN · June 2026</div>
+    </div>
+  </header>
+  <div class="tabs">
+    <button class="tab active" data-mode="0">Scaling Laws</button>
+    <button class="tab" data-mode="1">Generation Pipeline</button>
+    <button class="tab" data-mode="2">Prompt Comparison</button>
+    <button class="tab" data-mode="3">Architecture</button>
+  </div>
+  <main>
+    <div class="mode-panel active" id="panel-0">
+      <canvas id="mainCanvas" width="1216" height="640"></canvas>
+      <div class="controls">
+        <div class="control-group">
+          <label>Model Size Slider</label>
+          <input type="range" id="modelSize" min="1" max="12" value="12" step="0.1">
+          <div class="value-display" id="modelSizeVal">12B parameters</div>
+        </div>
+        <div class="control-group">
+          <label>Scaling Exponent</label>
+          <input type="range" id="scalingExp" min="0.01" max="0.15" value="0.05" step="0.005">
+          <div class="value-display" id="scalingExpVal">β = 0.050</div>
+        </div>
+        <div class="control-group">
+          <label>Noise Level</label>
+          <input type="range" id="noise" min="0" max="100" value="20" step="1">
+          <div class="value-display" id="noiseVal">σ = 0.20</div>
+        </div>
+      </div>
+    </div>
+    <div class="mode-panel" id="panel-1">
+      <canvas id="mainCanvas" width="1216" height="640"></canvas>
+      <div class="controls">
+        <div class="control-group">
+          <label>Prompt</label>
+          <input type="text" id="promptInput" placeholder="A cyberpunk city at sunset..." value="A cyberpunk city at sunset">
+        </div>
+        <div class="control-group">
+          <label>Diffusion Steps</label>
+          <input type="range" id="diffSteps" min="1" max="50" value="25" step="1">
+          <div class="value-display" id="diffStepsVal">25 / 50 steps</div>
+        </div>
+        <div class="control-group">
+          <label>CFG Scale</label>
+          <input type="range" id="cfgScale" min="1" max="20" value="7.5" step="0.5">
+          <div class="value-display" id="cfgScaleVal">CFG 7.5</div>
+        </div>
+      </div>
+    </div>
+    <div class="mode-panel" id="panel-2">
+      <canvas id="mainCanvas" width="1216" height="640"></canvas>
+      <div class="controls">
+        <div class="control-group">
+          <label>Model A</label>
+          <select id="modelA">
+            <option value="0.5">Model: 0.5B (Tiny)</option>
+            <option value="1">Model: 1B (Small)</option>
+            <option value="3">Model: 3B (Medium)</option>
+            <option value="7">Model: 7B (Large)</option>
+            <option value="12" selected>Model: 12B (Krea 2)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Model B</label>
+          <select id="modelB">
+            <option value="0.5">Model: 0.5B (Tiny)</option>
+            <option value="1">Model: 1B (Small)</option>
+            <option value="3">Model: 3B (Medium)</option>
+            <option value="7" selected>Model: 7B (Large)</option>
+            <option value="12">Model: 12B (Krea 2)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Quality Metric</label>
+          <select id="metric">
+            <option value="fid">FID Score</option>
+            <option value="clip">CLIP Score</option>
+            <option value="dino">DINO Score</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="mode-panel" id="panel-3">
+      <canvas id="mainCanvas" width="1216" height="640"></canvas>
+      <div class="controls">
+        <div class="control-group">
+          <label>Highlight Layer</label>
+          <select id="highlightLayer">
+            <option value="-1">All Layers</option>
+            <option value="0">Embedding Layer</option>
+            <option value="1">Attention Block 1</option>
+            <option value="2">Attention Block 2</option>
+            <option value="3">Feed-Forward Block</option>
+            <option value="4">Output Projection</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>Flow Speed</label>
+          <input type="range" id="flowSpeed" min="0" max="100" value="40" step="1">
+          <div class="value-display" id="flowSpeedVal">40%</div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <div class="footer-note">
+    Based on Krea 2 technical report (June 2026) · Interactive visualization demo
+  </div>
+</div>
+<script>
+(function(){
+'use strict';
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+let W = 1216, H = 640;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.min(1216, window.innerWidth - 64);
+  const h = Math.round(w * 640 / 1216);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  canvas.width = w * DPR;
+  canvas.height = h * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  W = w; H = h;
+}
+resize();
+window.addEventListener('resize', resize);
+
+let currentMode = 0;
+let time = 0;
+let rng = 42;
+function seedRng(s){rng=s;}
+function mulberry32(){
+  return function(){
+    s|=0; s=s+0x6D2B79F5|0;
+    var t=Math.imul(s^s>>>15,1|s);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  }
+}
+let rand = mulberry32(42);
+
+function lerp(a,b,t){ return a+(b-a)*t; }
+function clamp(v,mn,mx){ return Math.max(mn,Math.min(mx,v)); }
+function easeInOut(t){ return t<0.5?2*t*t:-1+(4-2*t)*t; }
+
+function drawGrid(w,h,spacing, alpha){
+  ctx.strokeStyle = `rgba(91,138,240,${alpha*0.08})`;
+  ctx.lineWidth = 0.5;
+  for(let x=0; x<w; x+=spacing){
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  for(let y=0; y<h; y+=spacing){
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+  }
+}
+
+function drawLabel(x,y,text,fontSize,align,color){
+  ctx.fillStyle = color || 'rgba(200,200,212,0.7)';
+  ctx.font = `${fontSize}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+}
+
+// ============ MODE 0: SCALING LAWS ============
+function drawScalingLaws(){
+  const modelSize = parseFloat(document.getElementById('modelSize').value);
+  const beta = parseFloat(document.getElementById('scalingExp').value);
+  const noise = parseFloat(document.getElementById('noise').value) / 100;
+
+  document.getElementById('modelSizeVal').textContent = modelSize.toFixed(1) + 'B parameters';
+  document.getElementById('scalingExpVal').textContent = 'β = ' + beta.toFixed(3);
+  document.getElementById('noiseVal').textContent = 'σ = ' + noise.toFixed(2);
+
+  ctx.fillStyle = '#12121a';
+  ctx.fillRect(0,0,W,H);
+  drawGrid(W,H,40,0.5);
+
+  const padL = 80, padR = 40, padT = 40, padB = 70;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  // Axes
+  ctx.strokeStyle = 'rgba(200,200,212,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, padT);
+  ctx.lineTo(padL, padT+plotH);
+  ctx.lineTo(padL+plotW, padT+plotH);
+  ctx.stroke();
+
+  // Axis labels
+  drawLabel(15, padT+plotH/2, 'Quality Score', 12, 'center', 'rgba(200,200,212,0.6)');
+  ctx.save();
+  ctx.translate(15, padT+plotH/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.restore();
+  drawLabel(padL+plotW/2, H-12, 'Model Parameters (log scale)', 12, 'center', 'rgba(200,200,212,0.6)');
+
+  // Y-axis ticks
+  for(let i=0;i<=5;i++){
+    const y = padT+plotH-(i/5)*plotH;
+    const val = (i/5*100).toFixed(0);
+    ctx.strokeStyle = 'rgba(200,200,212,0.15)';
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+plotW,y); ctx.stroke();
+    drawLabel(padL-10, y, val, 10, 'right', 'rgba(200,200,212,0.4)');
+  }
+
+  // X-axis ticks (log scale)
+  const logMin = Math.log10(0.1);
+  const logMax = Math.log10(100);
+  const ticks = [0.1, 0.5, 1, 3, 7, 12, 24, 40, 70, 100];
+  ticks.forEach(v => {
+    const logV = Math.log10(v);
+    const x = padL + ((logV-logMin)/(logMax-logMin))*plotW;
+    ctx.strokeStyle = 'rgba(200,200,212,0.15)';
+    ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,padT+plotH); ctx.stroke();
+    drawLabel(x, padT+plotH+16, v, 9, 'center', 'rgba(200,200,212,0.4)');
+  });
+
+  // Draw theoretical curve
+  seedRng(123);
+  const rand2 = mulberry32(123);
+  ctx.beginPath();
+  ctx.strokeStyle = 'rgba(91,138,240,0.8)';
+  ctx.lineWidth = 2;
+  for(let px=0; px<=plotW; px++){
+    const logParam = logMin + (px/plotW)*(logMax-logMin);
+    const param = Math.pow(10, logParam);
+    const quality = 100 * (1 - Math.exp(-beta * Math.log(param/0.1 + 1)));
+    const noiseVal = rand2() * noise * 40;
+    const py = padT + plotH - (quality + noiseVal)/100 * plotH;
+    if(px===0) ctx.moveTo(padL+px, py);
+    else ctx.lineTo(padL+px, py);
+  }
+  ctx.stroke();
+
+  // Draw actual data points
+  const models = [
+    {name:'0.5B', params:0.5, quality:55, color:'#5b8af0'},
+    {name:'1B', params:1, quality:65, color:'#7ba0f0'},
+    {name:'3B', params:3, quality:75, color:'#a06bf0'},
+    {name:'7B', params:7, quality:83, color:'#c080f0'},
+    {name:'12B', params:12, quality:91, color:'#f05b8b'},
+    {name:'14B', params:14, quality:93, color:'#f05b8b'},
+    {name:'34B', params:34, quality:96, color:'#f05b6b'},
+    {name:'70B', params:70, quality:98, color:'#f05b6b'},
+  ];
+
+  models.forEach(m => {
+    const logM = Math.log10(m.params);
+    const x = padL + ((logM-logMin)/(logMax-logMin))*plotW;
+    const y = padT + plotH - (m.quality/100)*plotH;
+
+    // Glow
+    ctx.beginPath();
+    ctx.arc(x, y, 14, 0, Math.PI*2);
+    const grad = ctx.createRadialGradient(x,y,0,x,y,14);
+    grad.addColorStop(0, m.color+'66');
+    grad.addColorStop(1, m.color+'00');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Point
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI*2);
+    ctx.fillStyle = m.color;
+    ctx.fill();
+    ctx.strokeStyle = '#0a0a0f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Label
+    drawLabel(x, y-14, m.name, 10, 'center', m.color);
+  });
+
+  // Highlight current model
+  if(modelSize > 0){
+    const logCur = Math.log10(clamp(modelSize,0.1,100));
+    const curX = padL + ((logCur-logMin)/(logMax-logMin))*plotW;
+    const curQuality = 100 * (1 - Math.exp(-beta * Math.log(modelSize/0.1+1)));
+    const curY = padT + plotH - (curQuality/100)*plotH;
+
+    // Vertical guide
+    ctx.setLineDash([4,4]);
+    ctx.strokeStyle = 'rgba(91,138,240,0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(curX, padT);
+    ctx.lineTo(curX, padT+plotH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Highlight ring
+    const pulse = Math.sin(time*3)*0.3+0.7;
+    ctx.beginPath();
+    ctx.arc(curX, curY, 10, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(240,91,139,${pulse*0.6})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(curX, curY, 6, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(240,91,139,0.8)';
+    ctx.fill();
+    ctx.strokeStyle = '#0a0a0f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Tooltip
+    const tooltipX = curX > W/2 ? curX-100 : curX+15;
+    ctx.fillStyle = 'rgba(18,18,26,0.95)';
+    ctx.strokeStyle = 'rgba(91,138,240,0.3)';
+    ctx.lineWidth = 1;
+    const tw = 90, th = 44;
+    const tx = clamp(tooltipX, padL+5, padL+plotW-tw-5);
+    const ty = curY > H/2 ? curY-th-10 : curY+15;
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, tw, th, 6);
+    ctx.fill();
+    ctx.stroke();
+    drawLabel(tx+8, ty+16, `${modelSize.toFixed(1)}B`, 12, 'left', '#5b8af0');
+    drawLabel(tx+8, ty+34, `Quality: ${curQuality.toFixed(1)}`, 10, 'left', 'rgba(200,200,212,0.7)');
+  }
+
+  // Title area
+  drawLabel(W/2, 18, 'Scaling Laws: Parameter Count → Generation Quality', 15, 'center', 'rgba(200,200,212,0.8)');
+}
+
+// ============ MODE 1: GENERATION PIPELINE ============
+function drawGenerationPipeline(){
+  const prompt = document.getElementById('promptInput').value || '';
+  const steps = parseInt(document.getElementById('diffSteps').value);
+  const cfg = parseFloat(document.getElementById('cfgScale').value);
+
+  document.getElementById('diffStepsVal').textContent = steps + ' / 50 steps';
+  document.getElementById('cfgScaleVal').textContent = 'CFG ' + cfg;
+
+  ctx.fillStyle = '#12121a';
+  ctx.fillRect(0,0,W,H);
+  drawGrid(W,H,40,0.3);
+
+  const stages = [
+    {label:'Prompt', icon:'📝', desc:'Tokenize & Embed', color:'#5b8af0'},
+    {label:'UNet', icon:'🧠', desc:'Denoise Iterations', color:'#a06bf0'},
+    {label:'VAE', icon:'🔄', desc:'Decode Latents', color:'#f05b8b'},
+    {label:'Output', icon:'🖼', desc:'Final Image', color:'#5bf0a0'},
+  ];
+
+  const stageY = H * 0.5;
+  const stageSpacing = W / (stages.length + 1);
+  const progress = steps / 50;
+
+  // Draw pipeline stages
+  stages.forEach((s, i) => {
+    const x = stageSpacing * (i + 1);
+
+    // Stage circle
+    ctx.beginPath();
+    ctx.arc(x, stageY, 40, 0, Math.PI*2);
+    const g = ctx.createRadialGradient(x, stageY, 0, x, stageY, 40);
+    g.addColorStop(0, s.color+'33');
+    g.addColorStop(1, s.color+'00');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x, stageY, 40, 0, Math.PI*2);
+    ctx.strokeStyle = s.color+'88';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Progress arc
+    if(i > 0){
+      const prevStage = stages[i-1];
+      const prevX = stageSpacing * i;
+      const progressDone = Math.max(0, Math.min(1, (progress - (i-1)/stages.length) * stages.length));
+
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(prevX + 40, stageY);
+      ctx.lineTo(x - 40, stageY);
+      ctx.stroke();
+
+      // Animated particles along connection
+      if(progressDone > 0 && progressDone < 1){
+        const pCount = 3;
+        for(let p=0; p<pCount; p++){
+          const pt = ((time*0.001+p/pCount + (i/stages.length)) % 1);
+          if(pt < progressDone){
+            const px = lerp(prevX+40, x-40, pt);
+            const py = stageY + Math.sin(pt*Math.PI*4)*3;
+            ctx.beginPath();
+            ctx.arc(px, py, 3, 0, Math.PI*2);
+            ctx.fillStyle = s.color;
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Icon
+    ctx.font = '24px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(s.icon, x, stageY-15);
+
+    // Label
+    ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.fillStyle = s.color;
+    ctx.fillText(s.label, x, stageY+25);
+    ctx.fillStyle = 'rgba(200,200,212,0.5)';
+    ctx.fillText(s.desc, x, stageY+42);
+  });
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  // Show prompt
+  if(prompt){
+    ctx.fillStyle = 'rgba(18,18,26,0.9)';
+    ctx.strokeStyle = 'rgba(91,138,240,0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(W/2-200, H*0.15, 400, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '14px Inter, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200,200,212,0.8)';
+    ctx.textAlign = 'center';
+    ctx.fillText('"' + prompt + '"', W/2, H*0.15+22);
+    ctx.textAlign = 'left';
+  }
+
+  // Diffusion progress bar
+  const barW = 300, barH = 6;
+  const barX = W/2-barW/2, barY = H*0.82;
+  ctx.fillStyle = 'rgba(200,200,212,0.1)';
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 3);
+  ctx.fill();
+
+  const progGrad = ctx.createLinearGradient(barX,0,barX+barW*progress,0);
+  progGrad.addColorStop(0, '#5b8af0');
+  progGrad.addColorStop(1, '#a06bf0');
+  ctx.fillStyle = progGrad;
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW*progress, barH, 3);
+  ctx.fill();
+
+  drawLabel(W/2, barY+24, `${steps} / 50 diffusion steps`, 10, 'center', 'rgba(200,200,212,0.5)');
+  drawLabel(W/2, barY+40, `CFG Scale: ${cfg} · Higher = more prompt adherence, Lower = more creative`, 10, 'center', 'rgba(200,200,212,0.35)');
+
+  // Title
+  drawLabel(W/2, 18, 'Krea 2 Generation Pipeline', 15, 'center', 'rgba(200,200,212,0.8)');
+}
+
+// ============ MODE 2: PROMPT COMPARISON ============
+function drawPromptComparison(){
+  const mA = parseFloat(document.getElementById('modelA').value);
+  const mB = parseFloat(document.getElementById('modelB').value);
+  const metric = document.getElementById('metric').value;
+
+  const metrics = {
+    fid: {label:'FID ↓', scores:{0.5:85,1:62,3:35,7:18,12:8}},
+    clip: {label:'CLIP ↑', scores:{0.5:0.15,1:0.25,3:0.38,7:0.52,12:0.65}},
+    dino: {label:'DINO ↑', scores:{0.5:0.10,1:0.20,3:0.33,7:0.47,12:0.58}},
+  };
+
+  const m = metrics[metric];
+  const sA = m.scores[mA];
+  const sB = m.scores[mB];
+  const maxS = Math.max(...Object.values(m.scores));
+  const minS = Math.min(...Object.values(m.scores));
+
+  ctx.fillStyle = '#12121a';
+  ctx.fillRect(0,0,W,H);
+
+  drawLabel(W/2, 18, `Model Comparison: ${metric.toUpperCase()} Score`, 15, 'center', 'rgba(200,200,212,0.8)');
+
+  const barH = 40;
+  const barGap = 16;
+  const startX = W/2 - 400;
+  const allSizes = [0.5, 1, 3, 7, 12];
+
+  allSizes.forEach((size, i) => {
+    const y = 60 + i * (barH + barGap);
+    const score = m.scores[size];
+    const norm = (score - minS) / (maxS - minS + 0.001);
+    const barW = norm * 600;
+
+    ctx.fillStyle = 'rgba(200,200,212,0.05)';
+    ctx.beginPath();
+    ctx.roundRect(startX, y, 600, barH, 6);
+    ctx.fill();
+
+    if(barW > 0){
+      const grad = ctx.createLinearGradient(startX, 0, startX+barW, 0);
+      if(size <= 1){
+        grad.addColorStop(0, '#5b8af088');
+        grad.addColorStop(1, '#5b8af0');
+      } else if(size <= 3){
+        grad.addColorStop(0, '#7ba0f088');
+        grad.addColorStop(1, '#7ba0f0');
+      } else if(size <= 7){
+        grad.addColorStop(0, '#a06bf088');
+        grad.addColorStop(1, '#a06bf0');
+      } else {
+        grad.addColorStop(0, '#f05b8b88');
+        grad.addColorStop(1, '#f05b8b');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(startX, y, barW, barH, 6);
+      ctx.fill();
+    }
+
+    // Model label
+    ctx.fillStyle = 'rgba(200,200,212,0.7)';
+    ctx.font = '12px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${size}B`, startX - 12, y + barH/2 + 4);
+
+    // Score
+    ctx.fillStyle = size === mA ? '#5b8af0' : size === mB ? '#f05b8b' : 'rgba(200,200,212,0.5)';
+    ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    const scoreStr = metric === 'fid' ? score.toFixed(1) : score.toFixed(3);
+    ctx.fillText(`${scoreStr}`, startX + barW + 12, y + barH/2 + 4);
+
+    // Highlight markers
+    if(size === mA || size === mB){
+      const color = size === mA && size === mB ? '#5bf0a0' : (size === mA ? '#5b8af0' : '#f05b8b');
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(startX + barW + 8, y + barH/2, 4, 0, Math.PI*2);
+      ctx.fill();
+    }
+  });
+
+  ctx.textAlign = 'left';
+
+  // Legend
+  const ly = 60 + allSizes.length * (barH + barGap) + 10;
+  ctx.fillStyle = '#5b8af0';
+  ctx.beginPath(); ctx.arc(W/2-120, ly+5, 5, 0, Math.PI*2); ctx.fill();
+  drawLabel(W/2-108, ly+5, `Model A (${mA}B)`, 12, 'left', 'rgba(200,200,212,0.7)');
+
+  ctx.fillStyle = '#f05b8b';
+  ctx.beginPath(); ctx.arc(W/2+40, ly+5, 5, 0, Math.PI*2); ctx.fill();
+  drawLabel(W/2+52, ly+5, `Model B (${mB}B)`, 12, 'left', 'rgba(200,200,212,0.7)');
+
+  drawLabel(W/2, ly+28, `${m.label} · Higher is better for CLIP/DINO, lower is better for FID`, 11, 'center', 'rgba(200,200,212,0.4)');
+}
+
+// ============ MODE 3: ARCHITECTURE ============
+function drawArchitecture(){
+  const highlight = parseInt(document.getElementById('highlightLayer').value);
+  const speed = parseInt(document.getElementById('flowSpeed').value) / 100;
+
+  document.getElementById('flowSpeedVal').textContent = (speed*100).toFixed(0) + '%';
+
+  ctx.fillStyle = '#12121a';
+  ctx.fillRect(0,0,W,H);
+  drawGrid(W,H,40,0.2);
+
+  const layers = [
+    {name:'Embedding', y:60, h:60, color:'#5b8af0'},
+    {name:'Attention Block 1', y:150, h:60, color:'#7ba0f0'},
+    {name:'Feed-Forward 1', y:230, h:60, color:'#9088f0'},
+    {name:'Attention Block 2', y:310, h:60, color:'#a06bf0'},
+    {name:'Feed-Forward 2', y:390, h:60, color:'#b070f0'},
+    {name:'Output Projection', y:470, h:60, color:'#f05b8b'},
+  ];
+
+  const cx = W/2;
+  const layerW = 200;
+
+  layers.forEach((l, i) => {
+    const isHL = highlight === -1 || highlight === i;
+    const alpha = isHL ? 1 : 0.3;
+
+    // Connection line
+    if(i > 0){
+      const prev = layers[i-1];
+      ctx.strokeStyle = `rgba(91,138,240,${0.2*alpha})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6,4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, prev.y+prev.h);
+      ctx.lineTo(cx, l.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Flow particles
+      if(speed > 0){
+        const t = ((time*0.001*speed + i*0.2) % 1);
+        const py = lerp(prev.y+prev.h, l.y, easeInOut(t));
+        ctx.beginPath();
+        ctx.arc(cx, py, 3, 0, Math.PI*2);
+        ctx.fillStyle = isHL ? l.color : 'rgba(91,138,240,0.4)';
+        ctx.fill();
+      }
+    }
+
+    // Layer box
+    const boxAlpha = isHL ? 0.9 : 0.4;
+    ctx.fillStyle = l.color + '22';
+    ctx.strokeStyle = l.color + '88';
+    ctx.lineWidth = isHL ? 2 : 1;
+    ctx.beginPath();
+    ctx.roundRect(cx-layerW/2, l.y, layerW, l.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Highlighted layer glow
+    if(isHL && highlight === i){
+      const pulse = Math.sin(time*0.005)*0.15+0.85;
+      ctx.shadowColor = l.color;
+      ctx.shadowBlur = 20*pulse;
+      ctx.strokeStyle = l.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cx-layerW/2, l.y, layerW, l.h, 8);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // Layer name
+    drawLabel(cx, l.y+l.h/2+2, l.name, 12, 'center', `rgba(200,200,212,${alpha})`);
+
+    // Parameter estimate
+    const params = [0.3, 1, 1.5, 1, 1.5, 0.5];
+    drawLabel(cx, l.y+l.h/2+16, `${(params[i]*1.2).toFixed(1)}B params`, 10, 'center', `rgba(200,200,212,${alpha*0.6})`);
+  });
+
+  // Total parameters summary
+  const totalY = 570;
+  ctx.fillStyle = 'rgba(200,200,212,0.08)';
+  ctx.beginPath();
+  ctx.roundRect(cx-150, totalY-20, 300, 40, 8);
+  ctx.fill();
+  drawLabel(cx, totalY+2, 'Total: ~12B Parameters', 13, 'center', 'rgba(200,200,212,0.6)');
+
+  drawLabel(W/2, 18, 'Krea 2 — Transformer Architecture', 15, 'center', 'rgba(200,200,212,0.8)');
+}
+
+// ============ TABS ============
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.mode-panel').forEach(p => p.classList.remove('active'));
+    const mode = parseInt(tab.dataset.mode);
+    tab.classList.add('active');
+    document.getElementById('panel-'+mode).classList.add('active');
+    currentMode = mode;
+  });
+});
+
+// Touch swipe support
+let touchStartX = 0;
+canvas.addEventListener('touchstart', e => { touchStartX = e.touches[0].clientX; });
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if(Math.abs(dx) > 50){
+    const tabs = document.querySelectorAll('.tab');
+    if(dx < 0 && currentMode < 3){
+      tabs[currentMode+1].click();
+    } else if(dx > 0 && currentMode > 0){
+      tabs[currentMode-1].click();
+    }
+  }
+});
+
+// ============ ANIMATION LOOP ============
+function animate(){
+  time++;
+  switch(currentMode){
+    case 0: drawScalingLaws(); break;
+    case 1: drawGenerationPipeline(); break;
+    case 2: drawPromptComparison(); break;
+    case 3: drawArchitecture(); break;
+  }
+  requestAnimationFrame(animate);
+}
+animate();
+
+})();
+</script>
+</body>
+</html>
